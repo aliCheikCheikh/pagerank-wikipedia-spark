@@ -1,0 +1,6 @@
+links.parquet écrit en 534.3 s
+titles.parquet écrit en 422.4 s
+links_10pct.parquet écrit en 14.0 s
+Nombre de liens : 163380007
+Liens sortants de Nantes : 585
+Temps total : 981.6 s
