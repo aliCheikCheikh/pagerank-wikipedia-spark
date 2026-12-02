@@ -19,16 +19,19 @@ import time
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
+from partitioning import configure_spark
+
 NANTES = 67453
 
 
 def pagerank(links: DataFrame, d: float = 0.85, iterations: int = 20,
              source: int = None, check_sum: bool = False,
-             verbose: bool = False) -> DataFrame:
+             verbose: bool = False, explain: bool = False) -> DataFrame:
     """Calcule le PageRank (source=None) ou le PPR depuis `source`.
 
     links : DataFrame avec les colonnes src (long) et dst (long).
     Renvoie un DataFrame avec les colonnes id (long) et rank (double).
+    explain=True affiche le plan de la 1re itération (preuve du README).
     """
     links = links.select("src", "dst")
 
@@ -77,6 +80,9 @@ def pagerank(links: DataFrame, d: float = 0.85, iterations: int = 20,
                              + d * (F.col("recu") + F.col("v") * D))
                  .select("id", "rank", "v"))
 
+        if explain and i == 0:
+            ranks.explain()
+
         # 5. Couper la lignée : on garde les nombres, pas la recette.
         ranks = ranks.localCheckpoint()
 
@@ -118,14 +124,19 @@ def main():
     parser.add_argument("--source", type=int, default=NANTES)
     parser.add_argument("--iterations", type=int, default=20)
     parser.add_argument("--min-ppr", type=float, default=1e-6)
+    parser.add_argument("--partitions", type=int, default=64,
+                        help="nombre de partitions des liens et des rangs")
     args = parser.parse_args()
 
     spark = SparkSession.builder.appName("pagerank-wikipedia").getOrCreate()
+    # AQE désactivée et même nombre de partitions partout : 1 shuffle par itération.
+    configure_spark(spark, args.partitions)
     links = spark.read.parquet(args.links)
     titles = spark.read.parquet(args.titles)
 
     print("== PageRank classique ==")
-    pr = pagerank(links, iterations=args.iterations, verbose=True)
+    pr = pagerank(links, iterations=args.iterations, verbose=True,
+                  explain=True)
     pr.write.mode("overwrite").parquet(f"{args.output}/pr.parquet")
 
     print("== PageRank personnalisé ==")
